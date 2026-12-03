@@ -13,6 +13,7 @@ import {
   readToBuffer,
 } from "@docgpt/nestjs-libraries/loader/loader.utils";
 import { LoaderManager } from "@docgpt/nestjs-libraries/loader/providers/loader.manager";
+import { EntitlementsService } from "../billing/entitlements/entitlements.service";
 
 /** The only thing the Temporal `load` activity calls. */
 @Injectable()
@@ -22,6 +23,7 @@ export class LoaderService {
     private readonly storage: FileStorageService,
     private readonly manager: LoaderManager,
     private readonly config: ConfigService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   async load(documentId: string) {
@@ -33,7 +35,10 @@ export class LoaderService {
     const maxBytes = Number(
       this.config.get("MAX_UPLOAD_BYTES") ?? 25 * 1024 * 1024,
     );
-    const maxPages = Number(this.config.get("LOADER_MAX_PAGES") ?? 500);
+    // The page limit follows the owner's plan, capped by the env value as a global ceiling.
+    const envPageCap = Number(this.config.get("LOADER_MAX_PAGES") ?? 500);
+    const planPageCap = await this.entitlements.maxPagesPerDocument(doc.userId);
+    const maxPages = Math.min(envPageCap, planPageCap);
 
     const stream = await this.storage.getStream(doc, doc.storageKey);
     const buffer = await readToBuffer(stream, maxBytes);

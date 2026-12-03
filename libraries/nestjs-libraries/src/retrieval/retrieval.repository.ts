@@ -20,7 +20,6 @@ export interface KeywordHit {
 export class RetrievalRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Documents the user owns and may search: ready, and inside the chat's scope if one is set. */
   async resolveDocumentIds(
     userId: string,
     scope?: string[],
@@ -28,7 +27,7 @@ export class RetrievalRepository {
     const docs = await this.prisma.document.findMany({
       where: {
         userId,
-        status: "READY",
+        ingestionStatus: "READY",
         ...(scope?.length ? { id: { in: scope } } : {}),
       },
       select: { id: true },

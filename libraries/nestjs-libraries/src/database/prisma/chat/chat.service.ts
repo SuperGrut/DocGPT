@@ -8,6 +8,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import type { Chat, ChatMessage, ChatMessageStatus } from "@prisma/client";
 
+import { EntitlementsService } from "../billing/entitlements/entitlements.service"; // adjust the relative path
 import { CreateChatDto, UpdateChatDto } from "./chat.dto";
 import {
   ChatLlm,
@@ -51,6 +52,7 @@ export class ChatService {
     private readonly retriever: ChatRetriever,
     private readonly llm: ChatLlm,
     private readonly config: ConfigService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   // ---------- conversations ----------
@@ -117,6 +119,9 @@ export class ChatService {
   // Both methods validate and take the lock up front, so failures surface as normal HTTP errors
   // before any SSE bytes are sent. The caller MUST iterate the returned stream: its `finally`
   // saves the answer and releases the lock (a crashed server's lock expires after LOCK_TTL_MS).
+  //
+  // Each answer costs one message from the plan's monthly quota. It is taken after the lock is held
+  // (a 409 never uses quota) and given back if the answer ends up producing nothing.
 
   async sendMessage(
     userId: string,
@@ -127,7 +132,11 @@ export class ChatService {
     const chat = await this.requireChat(userId, chatId);
     await this.acquire(userId, chatId);
 
+    let consumed = false;
     try {
+      await this.entitlements.consumeMessage(userId); // throws a 402 PlanLimitError when the quota is used up
+      consumed = true;
+
       const userMessage = await this.repo.createMessage({
         chatId,
         role: "USER",
@@ -143,6 +152,8 @@ export class ChatService {
         userMessageId: userMessage.id,
       });
     } catch (e) {
+      if (consumed)
+        await this.entitlements.refundMessage(userId).catch(() => undefined);
       await this.repo.releaseLock(chatId).catch(() => undefined);
       throw e;
     }
@@ -157,6 +168,7 @@ export class ChatService {
     const chat = await this.requireChat(userId, chatId);
     await this.acquire(userId, chatId);
 
+    let consumed = false;
     try {
       const target = await this.repo.findMessage(chatId, messageId);
       if (!target) throw new NotFoundException("Message not found");
@@ -179,6 +191,10 @@ export class ChatService {
       if (!question)
         throw new BadRequestException("There is no question to answer");
 
+      // After the validations, so a rejected request never uses quota.
+      await this.entitlements.consumeMessage(userId);
+      consumed = true;
+
       return this.run({
         chat,
         userId,
@@ -188,6 +204,8 @@ export class ChatService {
         replaceMessageId: target.id,
       });
     } catch (e) {
+      if (consumed)
+        await this.entitlements.refundMessage(userId).catch(() => undefined);
       await this.repo.releaseLock(chatId).catch(() => undefined);
       throw e;
     }
@@ -251,6 +269,14 @@ export class ChatService {
         );
         return null;
       });
+      // Nothing was produced, so it shouldn't count against the plan's quota.
+      if (!content) {
+        await this.entitlements.refundMessage(userId).catch((e: Error) => {
+          this.logger.warn(
+            `Could not refund message for user ${userId}: ${e.message}`,
+          );
+        });
+      }
       await this.repo.releaseLock(chat.id).catch((e: Error) => {
         this.logger.warn(
           `Could not release lock for chat ${chat.id}: ${e.message}`,

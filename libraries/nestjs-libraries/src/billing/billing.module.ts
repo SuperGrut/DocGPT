@@ -16,12 +16,9 @@ import { SubscriptionSyncService } from "./webhooks/subscription-sync.service";
 import { WebhooksController } from "./webhooks/webhooks.controller";
 import { WebhooksService } from "./webhooks/webhooks.service";
 
-// Global so Document, Chat and the loader can inject EntitlementsService without importing this module.
-// Import it in the Temporal worker app as well, since the loader uses it. With BILLING_ENABLED unset
-// the module still loads, but the routes 404 and entitlements report "unlimited".
+/** Everything without HTTP. Used by the API (through BillingModule) and by the orchestrator. */
 @Global()
 @Module({
-  controllers: [BillingController, WebhooksController],
   providers: [
     BillingRepository,
     EntitlementsService,
@@ -32,11 +29,25 @@ import { WebhooksService } from "./webhooks/webhooks.service";
     RazorpayProvider,
     DodoProvider,
     SubscriptionSyncService,
-    WebhooksService,
-    BillingService,
     BillingReconciler,
-    BillingEnabledGuard,
   ],
-  exports: [EntitlementsService, BillingService, BillingReconciler],
+  exports: [
+    BillingRepository,
+    EntitlementsService,
+    PricesService,
+    ProviderRouter,
+    PaymentProviderManager,
+    SubscriptionSyncService,
+    BillingReconciler,
+  ],
+})
+export class BillingCoreModule {}
+
+/** The API side: controllers and the services behind them. Import this one in the API's AppModule. */
+@Module({
+  imports: [BillingCoreModule],
+  controllers: [BillingController, WebhooksController],
+  providers: [BillingService, WebhooksService, BillingEnabledGuard],
+  exports: [BillingService],
 })
 export class BillingModule {}
