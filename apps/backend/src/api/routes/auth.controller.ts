@@ -15,6 +15,7 @@ import { UserAgent } from "@docgpt/nestjs-libraries/user/user.agent.decorator";
 import { CreateOrgUserDto } from "@docgpt/nestjs-libraries/dtos/auth/create.org.user.dtos";
 import { UsersService } from "@docgpt/nestjs-libraries/database/prisma/users/users.service";
 import { makeSecureId } from "@docgpt/nestjs-libraries/services/make.secure.id";
+import { getCookieUrlFromDomain } from "@docgpt/helpers/subdomain/subdomain.management"
 
 @Controller("auth")
 export class AuthController {
@@ -55,7 +56,7 @@ export class AuthController {
         expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
       });
 
-      Sentry.metrics.count("new_user", 1);
+      // Sentry.metrics.count("new_user", 1);
       response.header("onboarding", "true");
       response.status(200).json({
         register: true,
