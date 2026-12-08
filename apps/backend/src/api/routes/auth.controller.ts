@@ -15,7 +15,11 @@ import { UserAgent } from "@docgpt/nestjs-libraries/user/user.agent.decorator";
 import { CreateOrgUserDto } from "@docgpt/nestjs-libraries/dtos/auth/create.org.user.dtos";
 import { UsersService } from "@docgpt/nestjs-libraries/database/prisma/users/users.service";
 import { makeSecureId } from "@docgpt/nestjs-libraries/services/make.secure.id";
-import { getCookieUrlFromDomain } from "@docgpt/helpers/subdomain/subdomain.management"
+import { getCookieUrlFromDomain } from "@docgpt/helpers/subdomain/subdomain.management";
+import { AuthService as AuthChecker } from "@docgpt/helpers/auth/auth.service";
+import { ForgotReturnPasswordDto} from "@docgpt/nestjs-libraries/dtos/auth/forgot.return.password.dto"
+import { ResendActivationDto } from "@docgpt/nestjs-libraries/dtos/auth/resend.activation.dto";
+import dayjs from "dayjs";
 
 @Controller("auth")
 export class AuthController {
@@ -133,11 +137,11 @@ export class AuthController {
       expires: dayjs().add(20, "minutes").format("YYYY-MM-DD HH:mm:ss"),
     });
 
-    await this._emailService.sendEmailSync(
-      user.email,
-      "Reset your password",
-      `You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`,
-    );
+    // await this._emailService.sendEmailSync(
+    //   user.email,
+    //   "Reset your password",
+    //   `You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`,
+    // );
   }
 
   @Post("/forgot-return")

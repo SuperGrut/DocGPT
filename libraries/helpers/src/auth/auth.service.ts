@@ -37,16 +37,45 @@ export function encrypt_legacy_using_IV(utf8Plaintext: string) {
   return out.toString("hex");
 }
 
+export function decrypt_legacy_using_IV(hexCiphertext: string) {
+  const { key, iv } = deriveLegacyKeyIv(process.env.JWT_SECRET);
+  const decipher = crypto.createDecipheriv(algorithm, key, iv);
+  const out = Buffer.concat([
+    decipher.update(hexCiphertext, "hex"),
+    decipher.final(),
+  ]);
+  return out.toString("utf8");
+}
+
 export class AuthService {
+  static hashPassword(password: string) {
+    return hashSync(password, 10);
+  }
+  static comparePassword(password: string, hash: string) {
+    return compareSync(password, hash);
+  }
+  static signJWT(value: object, options?: SignOptions) {
+    return sign(value, process.env.JWT_SECRET!, options);
+  }
+  static verifyJWT(token: string) {
+    return verify(token, process.env.JWT_SECRET!);
+  }
+  // A token signed before the date (a user's sessionsValidAfter) is no
+  // longer accepted. iat is in seconds
+  static issuedBefore(payload: unknown, date?: Date | null) {
+    if (!date) {
+      return false;
+    }
+
+    const iat = (payload as { iat?: unknown } | null)?.iat;
+    return typeof iat !== "number" || iat < Math.floor(date.getTime() / 1000);
+  }
+
   static fixedEncryption(value: string) {
     return encrypt_legacy_using_IV(value);
   }
 
-  static hashPassword(password: string) {
-    return hashSync(password, 10);
-  }
-
-  static signJWT(value: object) {
-    return sign(value, process.env.JWT_SECRET!);
+  static fixedDecryption(hash: string) {
+    return decrypt_legacy_using_IV(hash);
   }
 }

@@ -37,6 +37,6 @@ export class OpenAIEmbedder extends OpenAICompatibleEmbedder {
   }
 
   validate(): void {
-    void this.apiKey;
+    void this.apiKey;   
   }
 }

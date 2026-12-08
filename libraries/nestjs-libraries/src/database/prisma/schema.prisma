@@ -13,6 +13,55 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum DocumentStatus {
+  UPLOADING // row created, signed URL issued, file not confirmed yet
+  READY     // completeUpload() verified the file with stat()
+  FAILED    // optional: worker could not process it
+}
+
+enum IngestionStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+}
+
+enum ChatMessageStatus {
+  COMPLETE
+  INTERRUPTED // client stopped the stream; partial text is kept
+  FAILED
+}
+
+enum SubscriptionStatus {
+  INCOMPLETE
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCELED
+  EXPIRED
+}
+
+enum Provider {
+  LOCAL
+  GITHUB
+  GOOGLE
+  APPLE
+  FARCASTER
+  WALLET
+  GENERIC
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+  USER
+}
+
 model User {
   id                    String               @id @default(uuid())
   email                 String
@@ -47,7 +96,11 @@ model User {
   //agencies              SocialMediaAgency?
   // picture               Media?               @relation(fields: [pictureId], references: [id])
   organizations         UserOrganization[]
-  uploadedDocuments       Document[]
+  documents        Document[] // NEW
+  chats            Chat[] // NEW
+  billingCustomers BillingCustomer[] // NEW
+  subscriptions    Subscription[] // NEW
+  usage            UsageCounter[] // NEW
   //sendSuccessEmails     Boolean              @default(true)
   //sendFailureEmails     Boolean              @default(true)
   //sendStreakEmails      Boolean              @default(true)
@@ -123,30 +176,9 @@ model UserOrganization {
   @@index([disabled])
 }
 
-enum Provider {
-  LOCAL
-  GITHUB
-  GOOGLE
-  APPLE
-  FARCASTER
-  WALLET
-  GENERIC
-}
-
-enum Role {
-  SUPERADMIN
-  ADMIN
-  USER
-}
-
-enum DocumentStatus {
-  UPLOADING // row created, signed URL issued, file not confirmed yet
-  READY     // completeUpload() verified the file with stat()
-  FAILED    // optional: worker could not process it
-}
-
 model Document {
   id              String         @id @default(cuid())
+  userId          String
   orgId           String
   organization    Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
   uploadedById    String?        // optional: who uploaded it
@@ -159,12 +191,23 @@ model Document {
   storageKey      String
   status          DocumentStatus @default(UPLOADING)
 
+  // Set by the Temporal workflow. The UI polls these; retrieval only searches READY documents.
+  ingestionStatus    IngestionStatus @default(PENDING)
+  ingestionStage     String? // LOADING | CHUNKING | CONTEXTUALIZING | EMBEDDING
+  ingestionError     String? // user-safe message only
+  ingestionUpdatedAt DateTime        @default(now())
+
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parse  DocumentParse?
+  chunks DocumentChunk[]
+
   @@unique([storageProvider, storageKey])
-  @@index([orgId, createdAt])
-  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([status, createdAt]) // abandoned-upload cleanup
+  @@index([ingestionStatus, ingestionUpdatedAt]) // ingestion sweeper
 }
 
 model DocumentParse {
@@ -173,7 +216,9 @@ model DocumentParse {
   loaderVersion String
   data          Json
   createdAt     DateTime @default(now())
-  document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  updatedAt     DateTime @updatedAt
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
 }
 
 model DocumentChunk {
@@ -211,17 +256,6 @@ model ChunkEmbedding {
   @@index([model])
 }
 
-enum ChatMessageRole {
-  USER
-  ASSISTANT
-}
-
-enum ChatMessageStatus {
-  COMPLETE
-  INTERRUPTED // client stopped the stream; partial text is kept
-  FAILED
-}
-
 model Chat {
   id              String    @id @default(cuid())
   userId          String
@@ -251,3 +285,59 @@ model ChatMessage {
   @@index([chatId, createdAt])
 }
 
+model BillingCustomer {
+  id                 String   @id @default(cuid())
+  userId             String
+  provider           String // "stripe" | "razorpay" | "dodo"
+  providerCustomerId String
+  createdAt          DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@unique([provider, providerCustomerId])
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  userId                 String
+  provider               String
+  providerSubscriptionId String
+  planKey                String // key in the code's plan catalog
+  interval               String // "month" | "year"
+  status                 SubscriptionStatus
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubscriptionId])
+  @@index([userId])
+  @@index([status, updatedAt]) // reconciler
+}
+
+/// Webhook idempotency and audit trail.
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
+  error       String?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@unique([provider, eventId])
+}
+
+model UsageCounter {
+  userId String
+  metric String // "messages"
+  period String // "2026-11" for monthly counters
+  count  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, metric, period])
+}

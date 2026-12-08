@@ -24,6 +24,7 @@
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "dayjs": "^1.11.23",
     "dotenv": "16.5.0",
     "dotenv-cli": "8.0.0",
     "evp_bytestokey": "1.0.3",
