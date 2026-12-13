@@ -7,15 +7,14 @@ import { Button } from '@docgpt/react/form/button';
 import { Input } from '@docgpt/react/form/input';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
-import { CreateOrgUserDto } from '@docgpt/nestjs-libraries/dtos/auth/create.org.user.dto';
-import { GithubProvider } from '@docgpt/frontend/components/auth/providers/github.provider';
+import { CreateOrgUserDto } from '@docgpt/nestjs-libraries/dtos/auth/create.org.user.dtos';
+import { GithubProvider } from '@docgpt/frontend/components/auth/provider/github.provider';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LoadingComponent } from '@docgpt/frontend/components/layout/loading';
 import clsx from 'clsx';
-import { GoogleProvider } from '@docgpt/frontend/components/auth/providers/google.provider';
-import { OauthProvider } from '@docgpt/frontend/components/auth/providers/oauth.provider';
+import { GoogleProvider } from '@docgpt/frontend/components/auth/provider/google.provider';
+import { OauthProvider } from '@docgpt/frontend/components/auth/provider/oauth.provider';
 import { TrackEnum } from '@docgpt/nestjs-libraries/user/track.enum';
-import { FarcasterProvider } from '@docgpt/frontend/components/auth/providers/farcaster.provider';
 import useCookie from 'react-use-cookie';
 
 // TODO: replace with useVariables()

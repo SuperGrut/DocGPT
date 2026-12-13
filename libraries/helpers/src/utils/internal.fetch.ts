@@ -9,4 +9,4 @@ export const internalFetch = async (url: string, options: RequestInit = {}) => {
     ...options,
     headers,
   });
-};
+}; 
