@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
-import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useFetch } from '@docgpt/helpers/utils/custom.fetch';
+// import { useT } from '@gitroom/react/translation/get.transation.service.client';
 export const GithubProvider = () => {
     const fetch = useFetch();
-    const t = useT();
+    // const t = useT();
     const gotoLogin = useCallback(async () => {
         const link = await (await fetch('/auth/oauth/GITHUB')).text();
         window.location.href = link;
@@ -27,7 +27,10 @@ export const GithubProvider = () => {
                     />
                 </svg>
             </div>
-            <div>{t('sign_in_with_github', 'Sign in with GitHub')}</div>
+            <div>
+                {/* {t('sign_in_with_github', 'Sign in with GitHub')} */}
+                Sign in with Github
+            </div>
         </div>
     );
 };
