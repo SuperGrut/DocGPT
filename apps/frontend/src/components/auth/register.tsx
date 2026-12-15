@@ -1,26 +1,24 @@
 'use client';
 
 import { FormProvider, SubmitHandler, useForm } from 'react-hook-form';
-import { useFetch } from '@docgpt/helpers/utils/custom.fetch';
-import Link from 'next/link';
-import { Button } from '@docgpt/react/form/button';
-import { Input } from '@docgpt/react/form/input';
-import { useCallback, useEffect, useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
-import { CreateOrgUserDto } from '@docgpt/nestjs-libraries/dtos/auth/create.org.user.dtos';
-import { GithubProvider } from '@docgpt/frontend/components/auth/provider/github.provider';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { useFetch } from '@docgpt/helpers/utils/custom.fetch';
+import { CreateOrgUserDto } from '@docgpt/nestjs-libraries/dtos/auth/create.org.user.dtos';
 import { LoadingComponent } from '@docgpt/frontend/components/layout/loading';
-import clsx from 'clsx';
 import { GoogleProvider } from '@docgpt/frontend/components/auth/provider/google.provider';
 import { OauthProvider } from '@docgpt/frontend/components/auth/provider/oauth.provider';
-import { TrackEnum } from '@docgpt/nestjs-libraries/user/track.enum';
-import useCookie from 'react-use-cookie';
+import { AuthField } from '@docgpt/frontend/components/auth/auth.field';
+import {
+    AuthAlert,
+    AuthDivider,
+    AuthSubmitButton,
+} from '@docgpt/frontend/components/auth/auth.parts';
 
 // TODO: replace with useVariables()
-const isGeneral: boolean = true;
 const genericOauth: boolean = false;
-const neynarClientId = process.env.NEXT_PUBLIC_NEYNAR_CLIENT_ID;
 
 type Inputs = {
     email: string;
@@ -30,6 +28,7 @@ type Inputs = {
     provider: string;
 };
 
+/** Handles the OAuth redirect (?provider=...&code=...) before showing the form. */
 export function Register() {
     const getQuery = useSearchParams();
     const fetch = useFetch();
@@ -48,10 +47,7 @@ export function Register() {
         const { token } = await (
             await fetch(`/auth/oauth/${provider?.toUpperCase() || 'LOCAL'}/exists`, {
                 method: 'POST',
-                body: JSON.stringify({
-                    code,
-                    state,
-                }),
+                body: JSON.stringify({ code, state }),
             })
         ).json();
 
@@ -69,185 +65,134 @@ export function Register() {
         return <LoadingComponent />;
     }
 
-    return (
-        <RegisterAfter token={code} provider={provider?.toUpperCase() || 'LOCAL'} />
-    );
+    return <RegisterAfter token={code} provider={provider?.toUpperCase() || 'LOCAL'} />;
 }
 
 function getHelpfulReasonForRegistrationFailure(httpCode: number) {
     switch (httpCode) {
         case 400:
-            return 'Email already exists';
+            return 'An account with this email already exists. Sign in instead.';
         case 404:
-            return 'Your browser got a 404 when trying to contact the API, the most likely reasons for this are the NEXT_PUBLIC_BACKEND_URL is set incorrectly, or the backend is not running.';
+            return "We couldn't reach the server. If you host this yourself, check that NEXT_PUBLIC_BACKEND_URL is correct and the backend is running.";
     }
-    return 'Unhandled error: ' + httpCode;
+    return `Something went wrong (error ${httpCode}). Try again in a moment.`;
 }
 
-export function RegisterAfter({
-    token,
-    provider,
-}: {
-    token: string;
-    provider: string;
-}) {
+export function RegisterAfter({ token, provider }: { token: string; provider: string }) {
     const [loading, setLoading] = useState(false);
     const router = useRouter();
-    const [datafast_visitor_id] = useCookie('datafast_visitor_id');
-    const isAfterProvider = useMemo(() => {
-        return !!token && !!provider;
-    }, [token, provider]);
-    const resolver = useMemo(() => {
-        return classValidatorResolver(CreateOrgUserDto);
-    }, []);
+    const fetchData = useFetch();
+    const isAfterProvider = !!token && !!provider;
+    const resolver = useMemo(() => classValidatorResolver(CreateOrgUserDto), []);
     const form = useForm<Inputs>({
         resolver,
-        defaultValues: {
-            providerToken: token,
-            provider: provider,
-        },
+        defaultValues: { providerToken: token, provider },
     });
-    const fetchData = useFetch();
+    const serverError = form.formState.errors.root?.server?.message;
 
     const onSubmit: SubmitHandler<Inputs> = async (data) => {
         setLoading(true);
-        await fetchData('/auth/register', {
-            method: 'POST',
-            body: JSON.stringify({
-                ...data,
-                datafast_visitor_id,
-            }),
-        })
-            .then(async (response) => {
-                setLoading(false);
-                if (response.status === 200) {
-                    // TODO: fire the 'register' analytics event and the
-                    // TrackEnum.CompleteRegistration pixel event here
-                    if (response.headers.get('activate') === 'true') {
-                        router.push('/auth/activate');
-                    } else {
-                        router.push('/auth/login');
-                    }
-                } else {
-                    form.setError('email', {
-                        message: await response.text(),
-                    });
-                }
-            })
-            .catch((e) => {
-                setLoading(false);
-                form.setError('email', {
-                    message:
-                        'General error: ' +
-                        e.toString() +
-                        '. Please check your browser console.',
-                });
+        try {
+            const response = await fetchData('/auth/register', {
+                method: 'POST',
+                body: JSON.stringify(data),
             });
+
+            if (response.status === 200) {
+                // TODO: fire the Plausible 'register' event here
+                // Keep the spinner on while the next page loads, so nobody submits twice.
+                router.push(response.headers.get('activate') === 'true' ? '/auth/activate' : '/auth/login');
+                return;
+            }
+
+            if (response.status === 400) {
+                const text = (await response.text()).trim();
+                const readable = text && !text.startsWith('{') && !text.startsWith('[');
+                form.setError('email', {
+                    message: readable ? text : getHelpfulReasonForRegistrationFailure(400),
+                });
+            } else {
+                form.setError('root.server', {
+                    message: getHelpfulReasonForRegistrationFailure(response.status),
+                });
+            }
+        } catch (e) {
+            form.setError('root.server', {
+                message: `We couldn't reach the server (${String(e)}). Check your connection and try again.`,
+            });
+        }
+        setLoading(false);
     };
 
     return (
         <FormProvider {...form}>
-            <form className="flex-1 flex" onSubmit={form.handleSubmit(onSubmit)}>
-                <div className="flex flex-col flex-1">
-                    <div>
-                        <h1 className="text-[40px] font-[500] -tracking-[0.8px] text-start cursor-pointer">
-                            Sign Up
-                        </h1>
-                    </div>
-                    <div className="text-[14px] mt-[32px] mb-[12px]">Continue With</div>
-                    <div className="flex flex-col text-[14px]">
-                        {!isAfterProvider &&
-                            (!isGeneral ? (
-                                <GithubProvider />
-                            ) : (
-                                <div className="gap-[8px] flex">
-                                    {genericOauth && isGeneral ? (
-                                        <OauthProvider />
-                                    ) : (
-                                        <GoogleProvider />
-                                    )}
-                                    {!!neynarClientId && <FarcasterProvider />}
-                                </div>
-                            ))}
-                        {!isAfterProvider && (
-                            <div className="h-[20px] mb-[24px] mt-[24px] relative">
-                                <div className="absolute w-full h-[1px] bg-fifth top-[50%] -translate-y-[50%]" />
-                                <div
-                                    className={`absolute z-[1] justify-center items-center w-full start-0 -top-[4px] flex`}
-                                >
-                                    <div className="px-[16px]">or</div>
-                                </div>
-                            </div>
-                        )}
-                        <div className="flex flex-col gap-[12px]">
-                            <div className="text-textColor">
-                                {!isAfterProvider && (
-                                    <>
-                                        <Input
-                                            label="Email"
-                                            translationKey="label_email"
-                                            {...form.register('email')}
-                                            type="email"
-                                            placeholder="Email Address"
-                                        />
-                                        <Input
-                                            label="Password"
-                                            translationKey="label_password"
-                                            {...form.register('password')}
-                                            autoComplete="off"
-                                            type="password"
-                                            placeholder="Password"
-                                        />
-                                    </>
-                                )}
-                                <Input
-                                    label="Company"
-                                    translationKey="label_company"
-                                    {...form.register('company')}
-                                    autoComplete="off"
-                                    type="text"
-                                    placeholder="Company"
-                                />
-                            </div>
-                            <div className={clsx('text-[12px]')}>
-                                By registering you agree to our&nbsp;
-                                <a
-                                    href="/terms"
-                                    className="underline hover:font-bold"
-                                    rel="nofollow"
-                                >
-                                    Terms of Service
-                                </a>
-                                &nbsp;and&nbsp;
-                                <a
-                                    href="/privacy"
-                                    rel="nofollow"
-                                    className="underline hover:font-bold"
-                                >
-                                    Privacy Policy
-                                </a>
-                                &nbsp;
-                            </div>
-                            <div className="text-center mt-6">
-                                <div className="w-full flex">
-                                    <Button
-                                        type="submit"
-                                        className="flex-1 rounded-[10px] !h-[52px]"
-                                        loading={loading}
-                                    >
-                                        Create Account
-                                    </Button>
-                                </div>
-                                <p className="mt-4 text-sm">
-                                    Already Have An Account?&nbsp;
-                                    <Link href="/auth/login" className="underline cursor-pointer">
-                                        Sign In
-                                    </Link>
-                                </p>
-                            </div>
+            <form
+                noValidate
+                aria-labelledby="register-title"
+                onSubmit={form.handleSubmit(onSubmit)}
+                className="flex flex-col gap-6"
+            >
+                <header className="flex flex-col gap-1.5">
+                    <h1 id="register-title" className="text-2xl font-medium tracking-tight text-fg">
+                        Create your account
+                    </h1>
+                    <p className="text-ui text-fg-3">Upload a document and start asking it questions.</p>
+                </header>
+
+                {serverError && <AuthAlert>{serverError}</AuthAlert>}
+
+                {!isAfterProvider && (
+                    <>
+                        <div className="flex flex-col gap-3">
+                            {genericOauth ? <OauthProvider /> : <GoogleProvider />}
                         </div>
-                    </div>
-                </div>
+                        <AuthDivider />
+                    </>
+                )}
+
+                <fieldset disabled={loading} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+                    {!isAfterProvider && (
+                        <>
+                            <AuthField
+                                name="email"
+                                label="Email"
+                                type="email"
+                                autoComplete="email"
+                                placeholder="you@company.com"
+                            />
+                            <AuthField
+                                name="password"
+                                label="Password"
+                                type="password"
+                                autoComplete="new-password"
+                            />
+                        </>
+                    )}
+                    <AuthField name="company" label="Company" type="text" autoComplete="organization" />
+
+                    <p className="text-small text-fg-3">
+                        By creating an account you agree to our{' '}
+                        <Link href="/terms" rel="nofollow" className="text-fg-2 underline underline-offset-2 hover:text-fg">
+                            Terms of Service
+                        </Link>{' '}
+                        and{' '}
+                        <Link href="/privacy" rel="nofollow" className="text-fg-2 underline underline-offset-2 hover:text-fg">
+                            Privacy Policy
+                        </Link>
+                        .
+                    </p>
+
+                    <AuthSubmitButton loading={loading} loadingLabel="Creating account…">
+                        Create account
+                    </AuthSubmitButton>
+                </fieldset>
+
+                <p className="text-center text-ui text-fg-3">
+                    Already have an account?{' '}
+                    <Link href="/auth/login" className="text-fg underline underline-offset-4">
+                        Sign in
+                    </Link>
+                </p>
             </form>
         </FormProvider>
     );

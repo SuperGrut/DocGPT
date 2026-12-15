@@ -4,6 +4,7 @@ import { Register } from '@docgpt/frontend/components/auth/register';
 import { Metadata } from 'next';
 // import { isGeneralServerSide } from '@docgpt/helpers/utils/is.general.server.side';
 import Link from 'next/link';
+import RegisterPage from '@docgpt/frontend/components/auth/register.page';
 // import { getT } from '@docgpt/react/translation/get.translation.service.backend';
 // import { LoginWithOidc } from '@docgpt/frontend/components/auth/login.with.oidc';
 // export const metadata: Metadata = {
@@ -33,5 +34,5 @@ export default async function Auth(params: { searchParams: Promise<{ provider: s
             );
         }
     }
-    return <Register />;
+    return <RegisterPage />;
 }
