@@ -1,4 +1,10 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import {
+    forwardRef,
+    type AnchorHTMLAttributes,
+    type ButtonHTMLAttributes,
+    type ReactNode,
+} from 'react';
+import Link, { type LinkProps } from 'next/link';
 import clsx from 'clsx';
 import { Spinner } from '@docgpt/react/form/spinner';
 
@@ -27,6 +33,15 @@ const squareSizes: Record<ButtonSize, string> = {
     md: 'size-8 text-ui',
     lg: 'size-9 text-ui',
 };
+
+/** The button look as a class string, for things that must render as another element (e.g. a link). */
+export function buttonStyles({
+    variant = 'primary',
+    size = 'md',
+    fullWidth = false,
+}: { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean } = {}) {
+    return clsx(base, variants[variant], sizes[size], fullWidth && 'w-full');
+}
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     variant?: ButtonVariant;
@@ -64,7 +79,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
             type={type}
             disabled={disabled || loading}
             aria-busy={loading || undefined}
-            className={clsx(base, variants[variant], sizes[size], fullWidth && 'w-full', className)}
+            className={clsx(buttonStyles({ variant, size, fullWidth }), className)}
             {...rest}
         >
             {loading ? <Spinner /> : iconLeft}
@@ -107,5 +122,32 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         >
             {loading ? <Spinner /> : icon}
         </button>
+    );
+});
+
+export interface LinkButtonProps
+    extends LinkProps,
+    Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof LinkProps> {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    iconLeft?: ReactNode;
+    fullWidth?: boolean;
+    children: ReactNode;
+}
+
+/** A Next.js link that looks like a Button. Use it for navigation, so it keeps link behavior. */
+export const LinkButton = forwardRef<HTMLAnchorElement, LinkButtonProps>(function LinkButton(
+    { variant, size, iconLeft, fullWidth, className, children, ...rest },
+    ref,
+) {
+    return (
+        <Link
+            ref={ref}
+            className={clsx(buttonStyles({ variant, size, fullWidth }), className)}
+            {...rest}
+        >
+            {iconLeft}
+            {children}
+        </Link>
     );
 });
