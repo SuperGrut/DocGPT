@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { EmptyState } from '@docgpt/frontend/components/chat/empty.state';
 import { FailureCard } from '@docgpt/frontend/components/chat/failure.card';
 import { MessageList } from '@docgpt/frontend/components/chat/message.list';
@@ -9,15 +9,17 @@ import {
     Composer,
     type ComposerSendPayload,
 } from '@docgpt/frontend/components/chat/composer/composer';
-import { FileTypeIcon } from '@docgpt/react/files/file.type.icons';
 import { SidebarToggle } from '@docgpt/frontend/components/layout/sidebar.toggle';
+import { PreviewPanel } from '@docgpt/frontend/components/preview/preview.panel';
+import { PreviewToggle } from '@docgpt/frontend/components/preview/preview.toggle';
+import { FileTypeIcon } from '@docgpt/react/files/file.type.icons';
 import { LinkButton } from '@docgpt/react/form/button.1';
 import { Skeleton } from '@docgpt/react/form/skelaton';
-import { useChatList } from '@docgpt/react/hooks/use.chat.list';
-import { useChatMessages } from '@docgpt/react/hooks/use.chat.message';
 import { getChatTitle } from '@docgpt/react/helpers/chat/chat.title';
 import type { Citation } from '@docgpt/react/helpers/chat/message.types';
 import { deriveFileView } from '@docgpt/react/helpers/files/file.status';
+import { useChatList } from '@docgpt/react/hooks/use.chat.list';
+import { useChatMessages } from '@docgpt/react/hooks/use.chat.message';
 import { usePreviewStore } from '@docgpt/react/store/preview.store';
 import { useUploadStore } from '@docgpt/react/store/upload.store';
 
@@ -25,6 +27,7 @@ export function ChatPanel({ chatId }: { chatId: string }) {
     const { chats, isLoading } = useChatList();
     const chat = chats.find((c) => c.id === chatId);
     const file = chat?.files[0];
+    const fileId = file?.id;
 
     const upload = useUploadStore((s) => (file ? s.uploads[file.id] : undefined));
     const view = useMemo(
@@ -33,6 +36,11 @@ export function ChatPanel({ chatId }: { chatId: string }) {
     );
 
     const { messages, isStreaming, send, stop } = useChatMessages(chatId);
+
+    // Tell the preview which file this chat is about, so a target left over from another chat is dropped.
+    useEffect(() => {
+        if (fileId) usePreviewStore.getState().setFile(fileId);
+    }, [fileId]);
 
     const sendMessage = useCallback(
         ({ text, json }: ComposerSendPayload) => {
@@ -43,7 +51,7 @@ export function ChatPanel({ chatId }: { chatId: string }) {
     );
 
     const openCitation = useCallback((citation: Citation) => {
-        usePreviewStore.getState().openLocator(citation.fileId, citation.locator);
+        usePreviewStore.getState().openLocator(citation.fileId, citation.locator, citation.snippet);
     }, []);
 
     const blockedReason =
@@ -59,7 +67,10 @@ export function ChatPanel({ chatId }: { chatId: string }) {
                 <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-subtle px-3">
                     <SidebarToggle />
                 </header>
-                <div aria-hidden="true" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 py-8">
+                <div
+                    aria-hidden="true"
+                    className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 py-8"
+                >
                     <Skeleton className="ml-auto h-10 w-1/2" />
                     <Skeleton className="h-24 w-full" />
                 </div>
@@ -91,45 +102,48 @@ export function ChatPanel({ chatId }: { chatId: string }) {
     let body;
     if (messages.length > 0) {
         body = (
-            <MessageList
-                messages={messages}
-                isStreaming={isStreaming}
-                onCitationClick={openCitation}
-            />
+            <MessageList messages={messages} isStreaming={isStreaming} onCitationClick={openCitation} />
         );
     } else if (view.phase === 'uploading' || view.phase === 'processing') {
         body = <ProcessingCard view={view} fileName={file.name} />;
     } else if (view.phase === 'failed') {
         body = <FailureCard view={view} fileName={file.name} />;
     } else {
-        body = <EmptyState file={file} onPick={(text) => sendMessage({ text, json: textToDoc(text) })} />;
+        body = (
+            <EmptyState file={file} onPick={(text) => sendMessage({ text, json: textToDoc(text) })} />
+        );
     }
 
     return (
-        <>
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-subtle px-3">
-                <SidebarToggle />
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <h1 className="truncate text-ui font-medium text-fg">{title}</h1>
-                    {title !== file.name && (
-                        <span className="hidden min-w-0 items-center gap-1.5 text-small text-fg-3 min-[640px]:flex">
-                            <FileTypeIcon ext={file.ext} size={16} />
-                            <span className="truncate">{file.name}</span>
-                        </span>
-                    )}
-                </div>
-            </header>
+        <div className="flex min-h-0 flex-1">
+            <section className="flex min-w-0 flex-1 flex-col">
+                <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-subtle px-3">
+                    <SidebarToggle />
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <h1 className="truncate text-ui font-medium text-fg">{title}</h1>
+                        {title !== file.name && (
+                            <span className="hidden min-w-0 items-center gap-1.5 text-small text-fg-3 min-[640px]:flex">
+                                <FileTypeIcon ext={file.ext} size={16} />
+                                <span className="truncate">{file.name}</span>
+                            </span>
+                        )}
+                    </div>
+                    <PreviewToggle />
+                </header>
 
-            {body}
+                {body}
 
-            <Composer
-                chatId={chatId}
-                onSend={sendMessage}
-                onStop={() => stop(chatId)}
-                isStreaming={isStreaming}
-                blockedReason={blockedReason}
-            />
-        </>
+                <Composer
+                    chatId={chatId}
+                    onSend={sendMessage}
+                    onStop={() => stop(chatId)}
+                    isStreaming={isStreaming}
+                    blockedReason={blockedReason}
+                />
+            </section>
+
+            <PreviewPanel file={file} view={view} />
+        </div>
     );
 }
 
