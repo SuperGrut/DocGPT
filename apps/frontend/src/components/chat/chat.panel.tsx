@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { EmptyState } from '@docgpt/frontend/components/chat/empty.state';
 import { FailureCard } from '@docgpt/frontend/components/chat/failure.card';
 import { MessageList } from '@docgpt/frontend/components/chat/message.list';
@@ -24,7 +25,8 @@ import { usePreviewStore } from '@docgpt/react/store/preview.store';
 import { useUploadStore } from '@docgpt/react/store/upload.store';
 
 export function ChatPanel({ chatId }: { chatId: string }) {
-    const { chats, isLoading } = useChatList();
+    const router = useRouter();
+    const { chats, isLoading, remove } = useChatList();
     const chat = chats.find((c) => c.id === chatId);
     const file = chat?.files[0];
     const fileId = file?.id;
@@ -53,6 +55,14 @@ export function ChatPanel({ chatId }: { chatId: string }) {
     const openCitation = useCallback((citation: Citation) => {
         usePreviewStore.getState().openLocator(citation.fileId, citation.locator, citation.snippet);
     }, []);
+
+    // Cancelling an upload stops it and removes the chat that was created for it.
+    const cancelUpload = useCallback(() => {
+        if (!chat || !file) return;
+        useUploadStore.getState().cancelUpload(file.id);
+        remove(chat.id);
+        router.push('/chat');
+    }, [chat, file, remove, router]);
 
     const blockedReason =
         view.phase === 'uploading' || view.phase === 'processing'
@@ -105,9 +115,21 @@ export function ChatPanel({ chatId }: { chatId: string }) {
             <MessageList messages={messages} isStreaming={isStreaming} onCitationClick={openCitation} />
         );
     } else if (view.phase === 'uploading' || view.phase === 'processing') {
-        body = <ProcessingCard view={view} fileName={file.name} />;
+        body = (
+            <ProcessingCard
+                view={view}
+                fileName={file.name}
+                onCancel={view.phase === 'uploading' ? cancelUpload : undefined}
+            />
+        );
     } else if (view.phase === 'failed') {
-        body = <FailureCard view={view} fileName={file.name} />;
+        body = (
+            <FailureCard
+                view={view}
+                fileName={file.name}
+                onRetry={upload ? () => useUploadStore.getState().retryUpload(file.id) : undefined}
+            />
+        );
     } else {
         body = (
             <EmptyState file={file} onPick={(text) => sendMessage({ text, json: textToDoc(text) })} />
