@@ -32,7 +32,7 @@ export class AuthController {
   async register(
     @Req() req: Request,
     @Res({ passthrough: false }) response: Response,
-    @Body() body: CreateOrgUserDto,
+    @Body() body: CreateOrgUserDto, // email, password, company, provider, providerToke, datafast_visitor_id
     @RealIP() ip: string,
     @UserAgent() userAgent: string,
   ) {
@@ -41,7 +41,7 @@ export class AuthController {
         req?.cookies?.org,
       );
 
-      const { jwt, addedToOrg } = await this._authService.routeAuth(
+      const { jwt } = await this._authService.routeAuth(
         body,
         ip,
         userAgent,
@@ -224,7 +224,6 @@ export class AuthController {
     return this._authService.oauthLink(provider, { ...query, state });
   }
 
-  @Post("/oauth/:provider/exists")
   @Post("/oauth/:provider/exists")
   async oauthExists(
     @Req() req: Request,

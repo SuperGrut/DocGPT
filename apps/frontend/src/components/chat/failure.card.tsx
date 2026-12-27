@@ -1,13 +1,22 @@
 'use client';
 
 import { FileProgressSteps } from '@docgpt/frontend/components/files/files.progress.steps';
-import { Button } from '@docgpt/react/form/button.1';
+import { Button } from '@docgpt/react/form/button';
 import { AlertIcon, RetryIcon } from '@docgpt/react/form/icons';
 import type { FileView } from '@docgpt/react/helpers/files/file.status';
 import { toast } from '@docgpt/react/store/toast.store';
 
 /** Shown when processing or the upload failed. */
-export function FailureCard({ view, fileName }: { view: FileView; fileName: string }) {
+export function FailureCard({
+    view,
+    fileName,
+    onRetry,
+}: {
+    view: FileView;
+    fileName: string;
+    /** Retry for a failed upload. Without it, the button is a placeholder for the backend retry. */
+    onRetry?: () => void;
+}) {
     const failure = view.failure;
     return (
         <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-8">
@@ -29,11 +38,11 @@ export function FailureCard({ view, fileName }: { view: FileView; fileName: stri
 
                 {failure?.retryable && (
                     <div>
-                        {/* PLACEHOLDER: call your retry endpoint here. */}
+                        {/* PLACEHOLDER for server-side failures: call your retry endpoint here. */}
                         <Button
                             variant="secondary"
                             iconLeft={<RetryIcon />}
-                            onClick={() => toast.show("Retrying isn't connected yet.")}
+                            onClick={onRetry ?? (() => toast.show("Retrying isn't connected yet."))}
                         >
                             Try again
                         </Button>

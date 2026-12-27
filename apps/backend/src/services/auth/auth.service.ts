@@ -5,6 +5,8 @@ import { UsersService } from "@docgpt/nestjs-libraries/database/prisma/users/use
 import { AuthService as AuthChecker } from "@docgpt/helpers/auth/auth.service";
 import { AuthProvidersManager } from "@docgpt/backend/services/auth/providers/providers.manager";
 import { Provider } from "@prisma/client";
+import dayjs from "dayjs";
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -29,7 +31,6 @@ export class AuthService {
       const user = await this._usersService.getUserByEmail(email);
 
       if (body instanceof CreateOrgUserDto) {
-        console.log("enter instanceOF block");
         if (user) {
           throw new Error("User already exists");
         }
@@ -78,8 +79,32 @@ export class AuthService {
     );
   }
 
-  getOrgFromCookie(cookie: string) {
-    return false;
+  public getOrgFromCookie(cookie?: string) {
+    if (!cookie) {
+      return false;
+    }
+
+    try {
+      const getOrg: any = AuthChecker.verifyJWT(cookie);
+      if (
+        typeof getOrg.orgId !== "string" ||
+        typeof getOrg.id !== "string" ||
+        !["USER", "ADMIN"].includes(getOrg.role) ||
+        !getOrg.timeLimit ||
+        dayjs(getOrg.timeLimit).isBefore(dayjs())
+      ) {
+        return false;
+      }
+
+      return getOrg as {
+        email: string;
+        role: "USER" | "ADMIN";
+        orgId: string;
+        id: string;
+      };
+    } catch (err) {
+      return false;
+    }
   }
 
   private async jwt(user: User) {

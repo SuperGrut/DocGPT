@@ -1,10 +1,20 @@
 import { FileProgressSteps } from '@docgpt/frontend/components/files/files.progress.steps';
 import { Alert } from '@docgpt/react/form/alert';
+import { Button } from '@docgpt/react/form/button';
 import { Progress } from '@docgpt/react/form/progress';
 import type { FileView } from '@docgpt/react/helpers/files/file.status';
 
 /** Shown while the file is uploading or being processed. */
-export function ProcessingCard({ view, fileName }: { view: FileView; fileName: string }) {
+export function ProcessingCard({
+    view,
+    fileName,
+    onCancel,
+}: {
+    view: FileView;
+    fileName: string;
+    /** Only passed while uploading. Stops the upload and removes the chat. */
+    onCancel?: () => void;
+}) {
     return (
         <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-8">
             <div className="flex w-full max-w-[460px] flex-col gap-5 rounded-lg border border-line bg-surface p-6">
@@ -37,6 +47,14 @@ export function ProcessingCard({ view, fileName }: { view: FileView; fileName: s
                 <p className="text-small text-fg-3">
                     You can type your first question below and send it once the file is ready.
                 </p>
+
+                {onCancel && (
+                    <div>
+                        <Button variant="secondary" size="sm" onClick={onCancel}>
+                            Cancel upload
+                        </Button>
+                    </div>
+                )}
             </div>
         </div>
     );

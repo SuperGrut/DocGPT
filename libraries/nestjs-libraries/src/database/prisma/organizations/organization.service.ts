@@ -12,7 +12,6 @@ export class OrganizationService {
     ip: string,
     userAgent: string,
   ) {
-    console.log("entered createOrgAndUser");
     return this._organizationRepository.createOrgAndUser(body, ip, userAgent);
   }
 

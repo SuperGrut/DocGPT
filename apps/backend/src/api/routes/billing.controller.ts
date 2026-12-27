@@ -8,7 +8,7 @@ import {
   ForbiddenException,
 } from "@nestjs/common";
 
-import { BillingService } from "./billing.service";
+import { BillingService } from "@docgpt/nestjs-libraries/billing/billing.service";
 
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
